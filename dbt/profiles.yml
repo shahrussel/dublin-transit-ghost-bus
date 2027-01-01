@@ -1,0 +1,11 @@
+dublin_transit:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "../data/processed/dublin_transit.duckdb"
+      threads: 4
+    prod:
+      type: duckdb
+      path: "/app/data/processed/dublin_transit.duckdb"
+      threads: 4

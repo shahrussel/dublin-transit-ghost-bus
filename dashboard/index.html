@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DUBLIN TRANSIT TERMINAL — LIVE TELEMETRY</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+    :root {
+      --bg: #050a0a;
+      --panel: rgba(8, 14, 15, 0.92);
+      --panel-solid: #0a1213;
+      --text: #e6f2ef;
+      --muted: #6f8f8a;
+      --line: #1d3230;
+      --emerald: #00d28a;
+      --amber: #ffb020;
+      --red: #ff4d5a;
+      --sky: #38bdf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    [data-theme="light"] {
+      --bg: #eceff1;
+      --panel: rgba(255, 255, 255, 0.94);
+      --panel-solid: #ffffff;
+      --text: #0b1414;
+      --muted: #526764;
+      --line: #c7d1d3;
+      --emerald: #00875a;
+      --amber: #c27803;
+      --red: #c81e1e;
+      --sky: #0284c7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: var(--mono); background: var(--bg); color: var(--text);
+      font-size: 12px; line-height: 1.35;
+    }
+
+    /* Full-bleed viewport */
+    #app { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+    .view { position: absolute; inset: 0; display: none; }
+    .view.active { display: block; }
+
+    /* Minimal floating top HUD bar */
+    .hud {
+      position: fixed; top: 0; left: 0; right: 0; height: 38px; z-index: 600;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(8px);
+    }
+    .hud-group { display: flex; align-items: center; gap: 8px; }
+    .hud-title { font-weight: 800; letter-spacing: 0.08em; font-size: 11px; color: var(--emerald); white-space: nowrap; }
+    .dot-live { width: 7px; height: 7px; background: var(--emerald); display: inline-block; margin-right: 4px; animation: blink 1.6s infinite; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    .hud-input {
+      background: var(--bg); color: var(--text); border: 1px solid var(--line);
+      border-radius: 2px; padding: 3px 8px; font-family: var(--mono); font-size: 11px; width: 190px;
+    }
+    .hud-input:focus { outline: none; border-color: var(--emerald); }
+    .btn {
+      background: transparent; color: var(--text); border: 1px solid var(--line);
+      border-radius: 2px; padding: 3px 8px; font-family: var(--mono); font-size: 10.5px;
+      font-weight: 700; letter-spacing: 0.04em; cursor: pointer; text-transform: uppercase;
+    }
+    .btn:hover, .btn.active { border-color: var(--emerald); color: var(--emerald); background: rgba(0, 210, 138, 0.08); }
+    .stat { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+    .stat strong { color: var(--text); }
+
+    /* Full-bleed map canvas */
+    #map-stage { position: absolute; top: 38px; left: 0; right: 0; bottom: 0; background: var(--bg); }
+    #leaflet-map, #svg-map { width: 100%; height: 100%; display: block; }
+    #svg-map { display: none; }
+
+    /* Collapsible slim left drawer (300px) */
+    .drawer {
+      position: fixed; top: 38px; left: 0; bottom: 0; width: 300px; z-index: 500;
+      background: var(--panel); border-right: 1px solid var(--line);
+      backdrop-filter: blur(10px); display: flex; flex-direction: column;
+      transition: transform 0.18s ease;
+    }
+    .drawer.collapsed { transform: translateX(-100%); }
+    .drawer-sec { padding: 10px; border-bottom: 1px solid var(--line); }
+    .sec-hd { font-size: 10px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow-y: auto; }
+    .chip {
+      font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 2px;
+      border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .chip.active, .chip:hover { border-color: var(--emerald); color: var(--emerald); background: rgba(0, 210, 138, 0.1); }
+
+    /* Selected bus inspector */
+    .kv { display: grid; grid-template-columns: 92px 1fr; gap: 3px 8px; font-size: 11px; }
+    .kv .k { color: var(--muted); }
+    .kv .v { color: var(--text); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+    .ins-actions { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+
+    /* Fleet list inside drawer */
+    .fleet-scroll { flex: 1; overflow-y: auto; }
+    table.term { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+    table.term th, table.term td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    table.term th { position: sticky; top: 0; background: var(--panel-solid); color: var(--muted); font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; z-index: 2; }
+    table.term tbody tr:hover { background: rgba(0, 210, 138, 0.09); cursor: pointer; }
+    table.term tbody tr.sel { background: rgba(255, 176, 32, 0.16); }
+    .r { text-align: right !important; }
+    .ok { color: var(--emerald); }
+    .warn { color: var(--amber); }
+    .bad { color: var(--red); }
+
+    /* Bloomberg-style SLA terminal view */
+    #view-sla { top: 38px; padding: 12px; overflow-y: auto; background: var(--bg); }
+    .ticker-strip {
+      display: flex; flex-wrap: wrap; gap: 18px; padding: 8px 10px;
+      border: 1px solid var(--line); background: var(--panel-solid); margin-bottom: 10px;
+      font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .ticker-strip .tk span { color: var(--muted); margin-right: 6px; font-size: 10px; }
+    .sla-grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 10px; }
+    @media (max-width: 960px) { .sla-grid { grid-template-columns: 1fr; } }
+    .term-box { border: 1px solid var(--line); background: var(--panel-solid); }
+    .term-box-hd { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 10px; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; display: flex; justify-content: space-between; }
+    .spark { display: inline-block; width: 64px; height: 6px; background: rgba(255,255,255,0.06); vertical-align: middle; margin-left: 6px; position: relative; }
+    .spark i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--emerald); }
+
+    /* Map tip */
+    #tip {
+      position: fixed; pointer-events: none; opacity: 0; z-index: 900;
+      background: #040808; color: #e6f2ef; border: 1px solid var(--emerald);
+      padding: 5px 8px; font-size: 10.5px; border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div id="tip"></div>
+  <div id="app">
+    <header class="hud">
+      <div class="hud-group">
+        <button class="btn" id="drawer-toggle" type="button">Drawer</button>
+        <span class="hud-title"><span class="dot-live"></span>DUBLIN TFI TERM</span>
+        <button class="btn active" data-view="map" type="button">MAP</button>
+        <button class="btn" data-view="sla" type="button">SLA</button>
+      </div>
+      <div class="hud-group">
+        <input id="search" class="hud-input" type="text" placeholder="FILTER ROUTE / VEHICLE..." />
+        <button class="btn" id="btn-refresh" type="button">REFRESH</button>
+        <label class="stat" style="cursor:pointer;"><input type="checkbox" id="chk-auto" /> 30S</label>
+        <span class="stat" id="hud-count"><strong>0</strong> LIVE</span>
+        <span class="stat" id="hud-src">INIT</span>
+        <button class="btn" id="theme-btn" type="button">LIGHT</button>
+      </div>
+    </header>
+
+    <!-- FULL-BLEED MAP VIEW -->
+    <section id="view-map" class="view active">
+      <div id="map-stage">
+        <div id="leaflet-map"></div>
+        <svg id="svg-map" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice"></svg>
+      </div>
+
+      <aside class="drawer" id="drawer">
+        <div class="drawer-sec">
+          <div class="sec-hd"><span>Routes</span><span id="route-meta">ALL</span></div>
+          <div class="chips" id="route-chips"></div>
+        </div>
+        <div class="drawer-sec">
+          <div class="sec-hd"><span>Selected Bus Inspector</span><span id="ins-status">NONE</span></div>
+          <div id="inspector" class="kv"><span class="k">HINT</span><span class="v" style="font-weight:400;color:var(--muted);">Click marker or row</span></div>
+        </div>
+        <div class="sec-hd" style="padding:8px 10px 4px;border-bottom:1px solid var(--line);"><span>Live Fleet</span><span id="fleet-count">0</span></div>
+        <div class="fleet-scroll">
+          <table class="term">
+            <thead><tr><th>Veh</th><th>Rt</th><th class="r">Delay</th><th class="r">Brg</th></tr></thead>
+            <tbody id="fleet-body"></tbody>
+          </table>
+        </div>
+      </aside>
+    </section>
+
+    <!-- BLOOMBERG-STYLE DENSE SLA TERMINAL VIEW -->
+    <section id="view-sla" class="view">
+      <div class="ticker-strip" id="ticker-strip"></div>
+      <div class="sla-grid">
+        <div class="term-box">
+          <div class="term-box-hd"><span>Corridor SLA Matrix</span><span id="sla-src">SCORECARD</span></div>
+          <table class="term">
+            <thead>
+              <tr><th>Route</th><th class="r">Sched</th><th class="r">Obs</th><th class="r">Ghost %</th><th class="r">Delay(m)</th><th class="r">EWT(m)</th><th class="r">OTP %</th></tr>
+            </thead>
+            <tbody id="sla-body"></tbody>
+          </table>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="term-box">
+            <div class="term-box-hd"><span>Quarantine Contract Gates</span><span id="q-meta">—</span></div>
+            <table class="term">
+              <thead><tr><th>Failure Reason</th><th class="r">Count</th><th class="r">Share</th></tr></thead>
+              <tbody id="q-body"></tbody>
+            </table>
+          </div>
+          <div class="term-box">
+            <div class="term-box-hd"><span>Rain-Delay OLS Regression</span><span id="r-meta">Station 532</span></div>
+            <div id="r-summary" style="padding:10px;font-size:11px;color:var(--muted);"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const FALLBACK_SCORECARD = {
+      generated_at_utc: "2026-12-31T09:04:15Z",
+      network_kpis: { scheduled_trips: 267682, observed_trips: 518, ghost_trips: 267164, network_ghost_bus_rate_pct: 99.81, avg_excess_wait_time_min: 0.118, rain_delay_elasticity_min_per_mm_hr: -7.4367, rain_r_squared: 0.5318, quarantine_drop_rate_pct: 49.46 },
+      corridors: [
+        { route_id: "E2",  scheduled_trips: 2162, observed_trips: 16, ghost_bus_rate_pct: 99.26, avg_delay_min: 2.9, excess_wait_time_min: 0.21, on_time_performance_pct: 68.8 },
+        { route_id: "39A", scheduled_trips: 2050, observed_trips: 14, ghost_bus_rate_pct: 99.32, avg_delay_min: 2.4, excess_wait_time_min: 0.18, on_time_performance_pct: 71.4 },
+        { route_id: "15",  scheduled_trips: 2036, observed_trips: 12, ghost_bus_rate_pct: 99.41, avg_delay_min: 1.9, excess_wait_time_min: 0.15, on_time_performance_pct: 75.0 },
+        { route_id: "16",  scheduled_trips: 1604, observed_trips: 9,  ghost_bus_rate_pct: 99.44, avg_delay_min: 3.1, excess_wait_time_min: 0.24, on_time_performance_pct: 66.7 },
+        { route_id: "C1",  scheduled_trips: 1028, observed_trips: 6,  ghost_bus_rate_pct: 99.42, avg_delay_min: 1.4, excess_wait_time_min: 0.11, on_time_performance_pct: 83.3 },
+        { route_id: "C2",  scheduled_trips: 1028, observed_trips: 5,  ghost_bus_rate_pct: 99.51, avg_delay_min: 1.6, excess_wait_time_min: 0.12, on_time_performance_pct: 80.0 }
+      ],
+      quarantine_summary: {
+        total_raw_pings: 1025, total_quarantined: 507, drop_rate_pct: 49.46,
+        breakdown: [
+          { failure_reason: "invalid_trip_id_fk", quarantined_count: 482, share_of_quarantine_pct: 95.07 },
+          { failure_reason: "out_of_dublin_bbox", quarantined_count: 25, share_of_quarantine_pct: 4.93 }
+        ]
+      },
+      rain_regression: { slope_min_per_mm_hr: -7.4367, r_squared: 0.5318, n_observations: 9 }
+    };
+
+    const FALLBACK_VEHICLES = [
+      { vehicle_id: "SG-412", route_id: "E2",  trip_id: "T_E2_0812",  lat: 53.3852, lon: -6.2611, bearing: 170, delay_seconds: 95,  timestamp: "2026-12-31T08:50:12Z" },
+      { vehicle_id: "SG-208", route_id: "39A", trip_id: "T_39A_0815", lat: 53.3941, lon: -6.4188, bearing: 118, delay_seconds: 210, timestamp: "2026-12-31T08:50:09Z" },
+      { vehicle_id: "AX-615", route_id: "15",  trip_id: "T_15_0810",  lat: 53.3065, lon: -6.3195, bearing: 25,  delay_seconds: 42,  timestamp: "2026-12-31T08:50:04Z" },
+      { vehicle_id: "EV-104", route_id: "16",  trip_id: "T_16_0806",  lat: 53.4218, lon: -6.2442, bearing: 185, delay_seconds: 390, timestamp: "2026-12-31T08:50:02Z" },
+      { vehicle_id: "GT-089", route_id: "C1",  trip_id: "T_C1_0820",  lat: 53.3389, lon: -6.4321, bearing: 88,  delay_seconds: 55,  timestamp: "2026-12-31T08:50:15Z" },
+      { vehicle_id: "GT-092", route_id: "C2",  trip_id: "T_C2_0818",  lat: 53.3422, lon: -6.2981, bearing: 96,  delay_seconds: 145, timestamp: "2026-12-31T08:50:11Z" },
+      { vehicle_id: "SG-519", route_id: "G1",  trip_id: "T_G1_0814",  lat: 53.3355, lon: -6.3510, bearing: 74,  delay_seconds: 80,  timestamp: "2026-12-31T08:50:08Z" },
+      { vehicle_id: "SG-520", route_id: "G2",  trip_id: "T_G2_0816",  lat: 53.3471, lon: -6.2245, bearing: 258, delay_seconds: 165, timestamp: "2026-12-31T08:50:10Z" }
+    ];
+
+    let vehicles = [], routeFilter = "", query = "", selId = null, follow = false, trailOn = true, trails = {}, autoTimer = null;
+    let lmap = null, ltiles = null, lmarkers = null, ltrail = null;
+    const tip = document.getElementById("tip");
+    const showTip = (e, h) => { tip.innerHTML = h; tip.style.opacity = 1; tip.style.left = Math.min(e.clientX + 12, innerWidth - 220) + "px"; tip.style.top = Math.min(e.clientY + 12, innerHeight - 80) + "px"; };
+    const hideTip = () => { tip.style.opacity = 0; };
+    const dCls = s => s > 300 ? "bad" : s > 120 ? "warn" : "ok";
+    const dCol = s => s > 300 ? "#ff4d5a" : s > 120 ? "#ffb020" : "#00d28a";
+    const rName = v => String(v.route_short_name || v.route_id || "N/A").toUpperCase();
+
+    function tileUrl() {
+      return document.documentElement.getAttribute("data-theme") === "light"
+        ? "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+        : "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+    }
+    function initMap() {
+      if (typeof L === "undefined") {
+        document.getElementById("leaflet-map").style.display = "none";
+        document.getElementById("svg-map").style.display = "block";
+        return null;
+      }
+      if (!lmap) {
+        lmap = L.map("leaflet-map", { zoomControl: false }).setView([53.3498, -6.2603], 12);
+        L.control.zoom({ position: "bottomright" }).addTo(lmap);
+        ltiles = L.tileLayer(tileUrl(), { maxZoom: 19, attribution: "&copy; OSM &copy; CARTO" }).addTo(lmap);
+        ltrail = L.layerGroup().addTo(lmap);
+        lmarkers = L.layerGroup().addTo(lmap);
+      }
+      return lmap;
+    }
+
+    function filtered() {
+      const q = query.trim().toLowerCase();
+      return vehicles.filter(v => {
+        const rn = rName(v);
+        if (routeFilter && rn !== routeFilter) return false;
+        if (q && !(String(v.vehicle_id).toLowerCase().includes(q) || rn.toLowerCase().includes(q) || String(v.trip_id || "").toLowerCase().includes(q))) return false;
+        return true;
+      });
+    }
+
+    function selectBus(v, fly = true) {
+      selId = v.vehicle_id;
+      document.getElementById("ins-status").textContent = v.vehicle_id;
+      document.getElementById("inspector").innerHTML = `
+        <span class="k">ROUTE</span><span class="v">${rName(v)}</span>
+        <span class="k">TRIP</span><span class="v">${v.trip_id || "—"}</span>
+        <span class="k">DELAY</span><span class="v ${dCls(v.delay_seconds || 0)}">${((v.delay_seconds || 0) / 60).toFixed(1)}m (${v.delay_seconds || 0}s)</span>
+        <span class="k">LAT / LON</span><span class="v">${Number(v.lat).toFixed(5)}, ${Number(v.lon).toFixed(5)}</span>
+        <span class="k">BEARING</span><span class="v">${Math.round(v.bearing || 0)}°</span>
+        <div class="ins-actions" style="grid-column:1/-1;">
+          <button class="btn ${follow ? "active" : ""}" id="b-fol" type="button">${follow ? "FOLLOWING" : "FOLLOW"}</button>
+          <button class="btn ${trailOn ? "active" : ""}" id="b-trl" type="button">${trailOn ? "TRAIL ON" : "TRAIL OFF"}</button>
+          <button class="btn" id="b-clr" type="button">CLEAR</button>
+        </div>`;
+      document.getElementById("b-fol").onclick = () => { follow = !follow; selectBus(v, follow); };
+      document.getElementById("b-trl").onclick = () => { trailOn = !trailOn; selectBus(v, false); };
+      document.getElementById("b-clr").onclick = () => { selId = null; follow = false; document.getElementById("ins-status").textContent = "NONE"; document.getElementById("inspector").innerHTML = `<span class="k">HINT</span><span class="v" style="font-weight:400;color:var(--muted);">Click marker or row</span>`; renderMap(); };
+      if (fly && lmap) lmap.flyTo([Number(v.lat), Number(v.lon)], Math.max(lmap.getZoom(), 14), { duration: 0.6 });
+      renderMap();
+    }
+
+    function renderMap() {
+      const counts = {};
+      vehicles.forEach(v => { const r = rName(v); counts[r] = (counts[r] || 0) + 1; });
+      const routes = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+      document.getElementById("route-meta").textContent = routeFilter || `ALL (${routes.length})`;
+      document.getElementById("route-chips").innerHTML =
+        `<button class="chip ${routeFilter === "" ? "active" : ""}" data-r="">ALL ${vehicles.length}</button>` +
+        routes.slice(0, 36).map(r => `<button class="chip ${routeFilter === r ? "active" : ""}" data-r="${r}">${r}:${counts[r]}</button>`).join("");
+      document.querySelectorAll("[data-r]").forEach(el => el.onclick = () => { routeFilter = el.getAttribute("data-r"); renderMap(); });
+
+      const list = filtered();
+      document.getElementById("hud-count").innerHTML = `<strong>${list.length}</strong> LIVE`;
+      document.getElementById("fleet-count").textContent = list.length;
+
+      const map = initMap();
+      if (map) {
+        lmarkers.clearLayers(); ltrail.clearLayers();
+        if (trailOn && selId && trails[selId] && trails[selId].length > 1) {
+          L.polyline(trails[selId], { color: "#ffb020", weight: 2.5, dashArray: "5 4" }).addTo(ltrail);
+        }
+        list.forEach(v => {
+          const sel = v.vehicle_id === selId, col = dCol(v.delay_seconds || 0);
+          const icon = L.divIcon({
+            className: "",
+            html: `<div style="width:${sel ? 14 : 9}px;height:${sel ? 14 : 9}px;background:${col};border:${sel ? "2px solid #fff" : "1px solid #050a0a"};border-radius:50%;"></div>`,
+            iconSize: [14, 14], iconAnchor: [7, 7]
+          });
+          const m = L.marker([Number(v.lat), Number(v.lon)], { icon }).addTo(lmarkers);
+          m.bindTooltip(`${v.vehicle_id} · ${rName(v)} (${((v.delay_seconds || 0) / 60).toFixed(1)}m)`);
+          m.on("click", () => selectBus(v, true));
+        });
+      } else {
+        const minLat = 53.15, maxLat = 53.55, minLon = -6.60, maxLon = -5.95;
+        const sx = lon => ((lon - minLon) / (maxLon - minLon)) * 1200;
+        const sy = lat => 720 - ((lat - minLat) / (maxLat - minLat)) * 720;
+        const poly = pts => pts.map((p, i) => `${i ? "L" : "M"} ${sx(p[0]).toFixed(1)} ${sy(p[1]).toFixed(1)}`).join(" ");
+        let grid = "";
+        for (let la = 53.20; la <= 53.50; la += 0.05) grid += `<line x1="0" y1="${sy(la).toFixed(1)}" x2="1200" y2="${sy(la).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 6" opacity="0.6"/>`;
+        for (let lo = -6.55; lo <= -6.00; lo += 0.05) grid += `<line x1="${sx(lo).toFixed(1)}" y1="0" x2="${sx(lo).toFixed(1)}" y2="720" stroke="var(--line)" stroke-dasharray="2 6" opacity="0.6"/>`;
+        const sea = poly([[-6.09,53.55],[-6.12,53.46],[-6.14,53.41],[-6.05,53.39],[-6.06,53.36],[-6.14,53.37],[-6.16,53.34],[-6.21,53.34],[-6.20,53.31],[-6.13,53.29],[-6.11,53.26],[-6.10,53.21],[-6.09,53.15],[-5.95,53.15],[-5.95,53.55]]) + " Z";
+        const liffey = poly([[-6.60,53.362],[-6.50,53.364],[-6.39,53.351],[-6.30,53.346],[-6.24,53.347],[-6.15,53.347]]);
+        const m50 = poly([[-6.22,53.405],[-6.28,53.410],[-6.36,53.395],[-6.39,53.355],[-6.39,53.310],[-6.35,53.275],[-6.27,53.262],[-6.18,53.255],[-6.13,53.230]]);
+        const pp = poly([[-6.36,53.364],[-6.32,53.366],[-6.30,53.354],[-6.33,53.348],[-6.365,53.351]]) + " Z";
+        const lms = [["DUB AIRPORT",-6.249,53.426],["SWORDS",-6.218,53.459],["BLANCH",-6.375,53.388],["HEUSTON",-6.293,53.346],["O'CONNELL",-6.260,53.349],["TALLAGHT",-6.371,53.286],["DUNDRUM",-6.244,53.288],["UCD",-6.222,53.306],["DÚN LAOGHAIRE",-6.135,53.294],["HOWTH",-6.066,53.389]]
+          .map(l => `<text x="${sx(l[1]).toFixed(1)}" y="${sy(l[2]).toFixed(1)}" fill="var(--muted)" font-size="10" opacity="0.7">${l[0]}</text>`).join("");
+        const dots = list.map(v => {
+          const x = sx(v.lon), y = sy(v.lat), col = dCol(v.delay_seconds || 0), sel = v.vehicle_id === selId;
+          const sid = String(v.vehicle_id).replace(/'/g, "");
+          return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${sel ? 7 : 3.6}" fill="${col}" stroke="${sel ? "#fff" : "#050a0a"}" stroke-width="${sel ? 2 : 0.8}" style="cursor:pointer;" onclick="pickId('${sid}')" onmousemove="showTip(event,'${v.vehicle_id} · ${rName(v)} · ${((v.delay_seconds||0)/60).toFixed(1)}m')" onmouseleave="hideTip()"/>`;
+        }).join("");
+        document.getElementById("svg-map").innerHTML = `${grid}<path d="${sea}" fill="var(--sky)" opacity="0.11"/><path d="${pp}" fill="var(--emerald)" opacity="0.14"/><path d="${m50}" fill="none" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.5"/><path d="${liffey}" fill="none" stroke="var(--sky)" stroke-width="3" opacity="0.6"/>${lms}${dots}`;
+      }
+
+      document.getElementById("fleet-body").innerHTML = list.slice(0, 200).map(v => {
+        const sid = String(v.vehicle_id).replace(/'/g, "");
+        return `<tr class="${v.vehicle_id === selId ? "sel" : ""}" onclick="pickId('${sid}')">
+          <td>${v.vehicle_id}</td><td>${rName(v)}</td><td class="r ${dCls(v.delay_seconds || 0)}">${((v.delay_seconds || 0) / 60).toFixed(1)}m</td><td class="r">${Math.round(v.bearing || 0)}°</td>
+        </tr>`;
+      }).join("");
+    }
+    window.pickId = id => { const v = vehicles.find(x => x.vehicle_id === id); if (v) selectBus(v, true); };
+
+    function renderSla(d, src) {
+      document.getElementById("sla-src").textContent = src;
+      const k = d.network_kpis || d.summary || FALLBACK_SCORECARD.network_kpis;
+      document.getElementById("ticker-strip").innerHTML = [
+        ["SCHED", Number(k.scheduled_trips || 0).toLocaleString()],
+        ["OBS", Number(k.observed_trips || 0).toLocaleString()],
+        ["GHOST%", Number(k.network_ghost_bus_rate_pct || 0).toFixed(2) + "%"],
+        ["EWT", Number(k.avg_excess_wait_time_min || 0).toFixed(3) + "m"],
+        ["RAIN_ELAS", Number(k.rain_delay_elasticity_min_per_mm_hr || 0).toFixed(2)],
+        ["QUAR%", Number(k.quarantine_drop_rate_pct || 0).toFixed(2) + "%"]
+      ].map(([a, b]) => `<div class="tk"><span>${a}</span><strong>${b}</strong></div>`).join("");
+
+      const rows = (d.corridors || []).slice().sort((a, b) => (b.observed_trips || 0) - (a.observed_trips || 0)).slice(0, 40);
+      document.getElementById("sla-body").innerHTML = rows.map(c => {
+        const otp = Number(c.on_time_performance_pct ?? c.on_time_pct ?? 0);
+        return `<tr>
+          <td><strong>${c.route_id}</strong></td>
+          <td class="r">${c.scheduled_trips || 0}</td>
+          <td class="r">${c.observed_trips || 0}</td>
+          <td class="r ${Number(c.ghost_bus_rate_pct) > 90 ? "bad" : "ok"}">${Number(c.ghost_bus_rate_pct || 0).toFixed(1)}%</td>
+          <td class="r">${Number(c.avg_delay_min || 0).toFixed(1)}</td>
+          <td class="r">${Number(c.excess_wait_time_min || 0).toFixed(2)}</td>
+          <td class="r">${otp.toFixed(1)}%<span class="spark"><i style="width:${Math.min(100, otp)}%"></i></span></td>
+        </tr>`;
+      }).join("");
+
+      const q = d.quarantine_summary || FALLBACK_SCORECARD.quarantine_summary;
+      document.getElementById("q-meta").textContent = `${q.total_quarantined || 0}/${q.total_raw_pings || 0} (${q.drop_rate_pct || 0}%)`;
+      document.getElementById("q-body").innerHTML = (q.breakdown || []).map(b =>
+        `<tr><td>${b.failure_reason}</td><td class="r">${b.quarantined_count}</td><td class="r">${Number(b.share_of_quarantine_pct || 0).toFixed(1)}%</td></tr>`
+      ).join("");
+      const rr = d.rain_regression || FALLBACK_SCORECARD.rain_regression;
+      document.getElementById("r-summary").innerHTML = `SLOPE: <strong>${Number(rr.slope_min_per_mm_hr || 0).toFixed(4)} min/(mm/hr)</strong> · R²: <strong>${Number(rr.r_squared || 0).toFixed(4)}</strong> · N: <strong>${rr.n_observations || 0}</strong>`;
+    }
+
+    function loadVehicles() {
+      const apply = (arr, src) => {
+        vehicles = arr && arr.length ? arr : FALLBACK_VEHICLES;
+        vehicles.forEach(v => {
+          if (!trails[v.vehicle_id]) trails[v.vehicle_id] = [];
+          trails[v.vehicle_id].push([Number(v.lat), Number(v.lon)]);
+          if (trails[v.vehicle_id].length > 20) trails[v.vehicle_id].shift();
+        });
+        document.getElementById("hud-src").textContent = src;
+        if (selId && follow) { const f = vehicles.find(x => x.vehicle_id === selId); if (f) return selectBus(f, true); }
+        renderMap();
+      };
+      const apiUrl = location.protocol === "file:" ? "http://localhost:8000/live/vehicles" : "/live/vehicles";
+      fetch(apiUrl).then(r => { if (!r.ok) throw 0; return r.json(); })
+        .then(j => apply(j.vehicles, String(j.source || "API").toUpperCase()))
+        .catch(() => fetch("../data/processed/live_vehicles.json").then(r => { if (!r.ok) throw 0; return r.json(); })
+          .then(j => apply(Array.isArray(j) ? j : (j.vehicles || []), "LIVE_JSON"))
+          .catch(() => apply(FALLBACK_VEHICLES, "EMBEDDED")));
+    }
+
+    document.getElementById("drawer-toggle").onclick = () => document.getElementById("drawer").classList.toggle("collapsed");
+    document.getElementById("btn-refresh").onclick = loadVehicles;
+    document.getElementById("search").oninput = e => { query = e.target.value; renderMap(); };
+    document.getElementById("chk-auto").onchange = e => { if (e.target.checked) { loadVehicles(); autoTimer = setInterval(loadVehicles, 30000); } else { clearInterval(autoTimer); } };
+    document.getElementById("theme-btn").onclick = e => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      e.target.textContent = next === "dark" ? "LIGHT" : "DARK";
+      if (lmap && ltiles) { lmap.removeLayer(ltiles); ltiles = L.tileLayer(tileUrl(), { maxZoom: 19 }).addTo(lmap); }
+    };
+    document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
+      const v = b.getAttribute("data-view");
+      document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("active", x === b));
+      document.getElementById("view-map").classList.toggle("active", v === "map");
+      document.getElementById("view-sla").classList.toggle("active", v === "sla");
+      if (v === "map" && lmap) setTimeout(() => lmap.invalidateSize(), 80);
+    });
+
+    loadVehicles();
+    fetch("../data/processed/scorecard.json").then(r => { if (!r.ok) throw 0; return r.json(); })
+      .then(j => renderSla(j, "LIVE SCORECARD"))
+      .catch(() => renderSla(FALLBACK_SCORECARD, "EMBEDDED SNAPSHOT"));
+  </script>
+</body>
+</html>

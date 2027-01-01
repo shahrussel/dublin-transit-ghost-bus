@@ -1,0 +1,83 @@
+[
+  {
+    "hour_of_day": 5,
+    "scheduled_trips": 6,
+    "observed_trips": 0,
+    "ghost_trips": 6,
+    "ghost_bus_rate_pct": 100.0,
+    "avg_delay_min": 0.0,
+    "rainfall_mm_hr": 2.3
+  },
+  {
+    "hour_of_day": 6,
+    "scheduled_trips": 54,
+    "observed_trips": 2,
+    "ghost_trips": 52,
+    "ghost_bus_rate_pct": 96.3,
+    "avg_delay_min": -12.06,
+    "rainfall_mm_hr": 1.1
+  },
+  {
+    "hour_of_day": 7,
+    "scheduled_trips": 412,
+    "observed_trips": 113,
+    "ghost_trips": 299,
+    "ghost_bus_rate_pct": 72.57,
+    "avg_delay_min": 2.29,
+    "rainfall_mm_hr": 0.01
+  },
+  {
+    "hour_of_day": 8,
+    "scheduled_trips": 266605,
+    "observed_trips": 377,
+    "ghost_trips": 266228,
+    "ghost_bus_rate_pct": 99.86,
+    "avg_delay_min": 0.81,
+    "rainfall_mm_hr": 0.8
+  },
+  {
+    "hour_of_day": 9,
+    "scheduled_trips": 577,
+    "observed_trips": 23,
+    "ghost_trips": 554,
+    "ghost_bus_rate_pct": 96.01,
+    "avg_delay_min": -0.98,
+    "rainfall_mm_hr": 0.0
+  },
+  {
+    "hour_of_day": 10,
+    "scheduled_trips": 25,
+    "observed_trips": 0,
+    "ghost_trips": 25,
+    "ghost_bus_rate_pct": 100.0,
+    "avg_delay_min": 0.0,
+    "rainfall_mm_hr": 0.0
+  },
+  {
+    "hour_of_day": 11,
+    "scheduled_trips": 1,
+    "observed_trips": 1,
+    "ghost_trips": 0,
+    "ghost_bus_rate_pct": 0.0,
+    "avg_delay_min": 0.0,
+    "rainfall_mm_hr": 0.0
+  },
+  {
+    "hour_of_day": 12,
+    "scheduled_trips": 1,
+    "observed_trips": 1,
+    "ghost_trips": 0,
+    "ghost_bus_rate_pct": 0.0,
+    "avg_delay_min": 0.0,
+    "rainfall_mm_hr": 0.0
+  },
+  {
+    "hour_of_day": 13,
+    "scheduled_trips": 1,
+    "observed_trips": 1,
+    "ghost_trips": 0,
+    "ghost_bus_rate_pct": 0.0,
+    "avg_delay_min": 0.0,
+    "rainfall_mm_hr": 0.0
+  }
+]

@@ -1,0 +1,78 @@
+{
+  "mode": "live_tfi_snapshot_all_routes",
+  "use_target_corridor_filter": false,
+  "matched_target_vehicle_pings": 55,
+  "static_gtfs_trips": 267682,
+  "live_vehicle_entities": 1025,
+  "live_trip_update_entities": 1616,
+  "vehicle_positions_clean": 518,
+  "vehicle_positions_quarantine": 507,
+  "quarantine_drop_rate_pct": 49.46,
+  "quarantine_reason_counts": {
+    "out_of_dublin_bbox": 25,
+    "invalid_trip_id_fk": 482
+  },
+  "weather_observations": 9,
+  "top_corridors": [
+    [
+      "208",
+      4801
+    ],
+    [
+      "409",
+      4495
+    ],
+    [
+      "220",
+      4177
+    ],
+    [
+      "213",
+      3174
+    ],
+    [
+      "304",
+      3096
+    ],
+    [
+      "303",
+      2892
+    ],
+    [
+      "RAIL",
+      2879
+    ],
+    [
+      "S4",
+      2784
+    ],
+    [
+      "S2",
+      2742
+    ],
+    [
+      "205",
+      2736
+    ],
+    [
+      "RED",
+      2674
+    ],
+    [
+      "206",
+      2668
+    ],
+    [
+      "401",
+      2584
+    ],
+    [
+      "214",
+      2519
+    ],
+    [
+      "103",
+      2442
+    ]
+  ]
+}

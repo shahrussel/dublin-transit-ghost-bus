@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dublin-transit-ghost-bus"
+version = "0.1.0"
+description = "Dublin Transit Reliability & Ghost Bus Telemetry Engine (TFI GTFS-RT + Met Éireann)"
+requires-python = ">=3.9"
+dependencies = [
+    "pydantic>=2.5.0",
+    "httpx>=0.26.0",
+    "gtfs-realtime-bindings>=1.0.0",
+    "duckdb>=0.10.0",
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+parquet = ["pandas>=2.1.0", "pyarrow>=14.0.0"]
+dev = ["pytest>=7.4.0", "pytest-asyncio>=0.23.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

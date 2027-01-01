@@ -1,0 +1,32 @@
+name: 'dublin_transit_ghost_bus'
+version: '1.0.0'
+config-version: 2
+
+profile: 'dublin_transit'
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  dublin_transit_ghost_bus:
+    staging:
+      +materialized: view
+      +schema: staging
+    marts:
+      +materialized: table
+      +schema: marts
+
+vars:
+  # Dublin bounding box & reliability thresholds
+  ghost_bus_ping_threshold: 0
+  bunching_ratio_threshold: 0.5
+  late_arrival_seconds: 300

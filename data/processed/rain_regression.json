@@ -1,0 +1,36 @@
+{
+  "slope_min_per_mm_hr": -7.4367,
+  "intercept_min": 0.6091,
+  "r_squared": 0.5318,
+  "n_observations": 7.0,
+  "points": [
+    {
+      "rainfall_mm_hr": 1.1,
+      "avg_delay_min": -12.06
+    },
+    {
+      "rainfall_mm_hr": 0.01,
+      "avg_delay_min": 2.29
+    },
+    {
+      "rainfall_mm_hr": 0.8,
+      "avg_delay_min": 0.81
+    },
+    {
+      "rainfall_mm_hr": 0.0,
+      "avg_delay_min": -0.98
+    },
+    {
+      "rainfall_mm_hr": 0.0,
+      "avg_delay_min": 0.0
+    },
+    {
+      "rainfall_mm_hr": 0.0,
+      "avg_delay_min": 0.0
+    },
+    {
+      "rainfall_mm_hr": 0.0,
+      "avg_delay_min": 0.0
+    }
+  ]
+}

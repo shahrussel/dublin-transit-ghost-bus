@@ -1,0 +1,8 @@
+.env
+GTFS_Realtime/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/processed/*.duckdb
+.DS_Store
+**/.DS_Store

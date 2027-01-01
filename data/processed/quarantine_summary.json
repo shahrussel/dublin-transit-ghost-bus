@@ -1,0 +1,20 @@
+{
+  "total_raw_pings": 1025,
+  "total_clean_pings": 518,
+  "total_quarantined": 507,
+  "drop_rate_pct": 49.46,
+  "breakdown": [
+    {
+      "failure_reason": "invalid_trip_id_fk",
+      "quarantined_count": 482,
+      "share_of_quarantine_pct": 95.07,
+      "drop_rate_pct": 47.02
+    },
+    {
+      "failure_reason": "out_of_dublin_bbox",
+      "quarantined_count": 25,
+      "share_of_quarantine_pct": 4.93,
+      "drop_rate_pct": 2.44
+    }
+  ]
+}
